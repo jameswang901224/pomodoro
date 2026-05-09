@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>番茄钟</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  :root {
+    --bg: #1a1a2e;
+    --card: #16213e;
+    --surface: #0f3460;
+    --text: #e8e8e8;
+    --text2: #8a8aa0;
+    --focus: #ff6b6b;
+    --focus-glow: rgba(255, 107, 107, 0.3);
+    --break: #4ecdc4;
+    --break-glow: rgba(78, 205, 196, 0.3);
+    --long-break: #45b7d1;
+    --long-break-glow: rgba(69, 183, 209, 0.3);
+    --accent: #ffd93d;
+  }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    height: 100vh;
+    overflow: hidden;
+    user-select: none;
+    -webkit-app-region: drag;
+  }
+  .container {
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    position: relative;
+  }
+  .title-bar { position: absolute; top: 0; left: 0; right: 0; height: 38px; -webkit-app-region: drag; }
+  .no-drag { -webkit-app-region: no-drag; }
+  .session-badge {
+    position: absolute; top: 44px; right: 20px;
+    background: var(--card); padding: 6px 14px;
+    border-radius: 20px; font-size: 12px; color: var(--text2);
+    display: flex; align-items: center; gap: 4px;
+  }
+  .session-badge .num { color: var(--accent); font-weight: 700; font-size: 14px; }
+  .session-type { font-size: 13px; font-weight: 600; letter-spacing: 2px; text-transform: uppercase; margin-bottom: 4px; transition: color 0.5s; opacity: 0.8; }
+  .timer-wrap { position: relative; width: 280px; height: 280px; margin: 20px 0; }
+  .timer-wrap svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+  .timer-wrap .bg-circle { fill: none; stroke: var(--card); stroke-width: 6; }
+  .timer-wrap .progress-circle { fill: none; stroke-width: 6; stroke-linecap: round; transition: stroke-dashoffset 0.3s, stroke 0.5s; }
+  .timer-display { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+  .timer-display .time { font-size: 64px; font-weight: 200; letter-spacing: 4px; font-variant-numeric: tabular-nums; line-height: 1; }
+  .timer-display .phase-label { font-size: 13px; color: var(--text2); margin-top: 4px; }
+  .controls { display: flex; gap: 16px; margin-top: 8px; }
+  .ctrl-btn { width: 52px; height: 52px; border-radius: 50%; border: 2px solid var(--card); background: transparent; color: var(--text); font-size: 20px; cursor: pointer; transition: all 0.2s; display: flex; align-items: center; justify-content: center; -webkit-app-region: no-drag; }
+  .ctrl-btn:hover { border-color: var(--text2); background: var(--card); }
+  .ctrl-btn:active { transform: scale(0.92); }
+  .ctrl-btn.primary { width: 64px; height: 64px; font-size: 24px; border-width: 3px; }
+  .ctrl-btn.primary.active { border-color: var(--focus); background: var(--focus); color: #fff; box-shadow: 0 0 30px var(--focus-glow); }
+  .session-types { display: flex; gap: 8px; margin-top: 16px; }
+  .type-btn { padding: 6px 16px; border-radius: 16px; border: 1px solid var(--card); background: transparent; color: var(--text2); font-size: 12px; cursor: pointer; transition: all 0.2s; -webkit-app-region: no-drag; }
+  .type-btn:hover { border-color: var(--text2); color: var(--text); }
+  .type-btn.active[data-type="focus"] { border-color: var(--focus); color: var(--focus); background: rgba(255,107,107,0.1); }
+  .type-btn.active[data-type="shortBreak"] { border-color: var(--break); color: var(--break); background: rgba(78,205,196,0.1); }
+  .type-btn.active[data-type="longBreak"] { border-color: var(--long-break); color: var(--long-break); background: rgba(69,183,209,0.1); }
+  .settings-btn { position: absolute; bottom: 20px; left: 20px; background: none; border: none; color: var(--text2); font-size: 18px; cursor: pointer; transition: color 0.2s; -webkit-app-region: no-drag; }
+  .settings-btn:hover { color: var(--text); }
+  .settings-panel { position: absolute; bottom: 50px; left: 16px; background: var(--card); border-radius: 14px; padding: 16px; width: 220px; box-shadow: 0 8px 40px rgba(0,0,0,0.4); display: none; -webkit-app-region: no-drag; }
+  .settings-panel.show { display: block; }
+  .settings-panel h4 { font-size: 12px; color: var(--text2); margin-bottom: 12px; }
+  .setting-row { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+  .setting-row label { font-size: 13px; }
+  .setting-row input { width: 52px; padding: 4px 6px; border-radius: 6px; border: 1px solid var(--surface); background: var(--bg); color: var(--text); font-size: 13px; text-align: center; }
+  .setting-row input:focus { outline: none; border-color: var(--accent); }
+  .setting-check { display: flex; align-items: center; gap: 8px; margin-top: 4px; }
+  .setting-check input { width: auto; }
+  .setting-check label { font-size: 12px; color: var(--text2); }
+  .settings-panel .btn { width: 100%; margin-top: 8px; padding: 6px; border-radius: 8px; border: none; background: var(--surface); color: var(--text); font-size: 12px; cursor: pointer; }
+  .settings-panel .btn:hover { opacity: 0.8; }
+  .notif-check { display: flex; align-items: center; gap: 6px; color: var(--text2); font-size: 12px; margin-top: 8px; -webkit-app-region: no-drag; }
+  .notif-check input { width: auto; }
+  .progress-dots { display: flex; gap: 6px; margin-top: 12px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--card); transition: background 0.3s; }
+  .dot.done { background: var(--accent); }
+  .dot.current { background: var(--text2); }
+  @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.6; } }
+  .pulse { animation: pulse 1s infinite; }
+  @keyframes ringIn { 0% { transform: scale(0.8); opacity: 0; } 100% { transform: scale(1); opacity: 1; } }
+  .ring-anim { animation: ringIn 0.3s ease-out; }
+  @media (max-height: 600px) { .timer-wrap { width: 200px; height: 200px; margin: 10px 0; } .timer-display .time { font-size: 48px; } .session-badge { top: 36px; } }
+  @media (max-width: 360px) { .timer-wrap { width: 220px; height: 220px; } .timer-display .time { font-size: 48px; } }
+</style>
+</head>
+<body>
+<div class="container">
+  <div class="title-bar"></div>
+  <div class="session-badge no-drag">🍅 <span class="num" id="sessionCount">0</span></div>
+  <div class="session-type" id="sessionTypeLabel">FOCUS</div>
+  <div class="timer-wrap ring-anim">
+    <svg viewBox="0 0 100 100">
+      <circle class="bg-circle" cx="50" cy="50" r="44"/>
+      <circle class="progress-circle" id="progressCircle" cx="50" cy="50" r="44" stroke="var(--focus)" stroke-dasharray="276.46" stroke-dashoffset="0"/>
+    </svg>
+    <div class="timer-display">
+      <div class="time" id="timeDisplay">25:00</div>
+      <div class="phase-label" id="phaseLabel">点击开始</div>
+    </div>
+  </div>
+  <div class="controls no-drag">
+    <button class="ctrl-btn" onclick="resetTimer()" title="重置">↺</button>
+    <button class="ctrl-btn primary" id="mainBtn" onclick="toggleTimer()" title="开始">▶</button>
+    <button class="ctrl-btn" onclick="skipSession()" title="跳过">⏭</button>
+  </div>
+  <div class="session-types no-drag">
+    <button class="type-btn active" data-type="focus" onclick="switchType('focus')">🍅 专注</button>
+    <button class="type-btn" data-type="shortBreak" onclick="switchType('shortBreak')">☕ 短休</button>
+    <button class="type-btn" data-type="longBreak" onclick="switchType('longBreak')">🌙 长休</button>
+  </div>
+  <div class="progress-dots no-drag" id="progressDots"></div>
+  <button class="settings-btn no-drag" onclick="toggleSettings()" title="设置">⚙</button>
+  <div class="settings-panel no-drag" id="settingsPanel">
+    <h4>计时设置</h4>
+    <div class="setting-row"><label>专注 (分)</label><input type="number" id="sFocus" min="1" max="120" value="25"></div>
+    <div class="setting-row"><label>短休 (分)</label><input type="number" id="sShort" min="1" max="60" value="5"></div>
+    <div class="setting-row"><label>长休 (分)</label><input type="number" id="sLong" min="1" max="120" value="15"></div>
+    <div class="setting-row"><label>长休间隔</label><input type="number" id="sInterval" min="1" max="10" value="4"></div>
+    <div class="setting-check"><input type="checkbox" id="sAutoStart"><label for="sAutoStart">自动开始下个阶段</label></div>
+    <button class="btn" onclick="saveSettings()">保存设置</button>
+  </div>
+  <div class="notif-check no-drag"><input type="checkbox" id="soundEnabled" checked><label for="soundEnabled">🔔 声音提醒</label></div>
+</div>
+<script>
+const CIRCUMFERENCE = 2 * Math.PI * 44;
+let state = { type: 'focus', totalSeconds: 25 * 60, remaining: 25 * 60, isRunning: false, isPaused: false, timerId: null, completedSessions: 0, currentSessionCount: 0, config: { focusTime: 25, shortBreak: 5, longBreak: 15, sessionsBeforeLong: 4, autoStart: false } };
+const COLORS = { focus: { main: 'var(--focus)', glow: 'var(--focus-glow)', label: '🍅 专注时间' }, shortBreak: { main: 'var(--break)', glow: 'var(--break-glow)', label: '☕ 短休息' }, longBreak: { main: 'var(--long-break)', glow: 'var(--long-break-glow)', label: '🌙 长休息' } };
+const TYPE_TIME = { focus: () => state.config.focusTime * 60, shortBreak: () => state.config.shortBreak * 60, longBreak: () => state.config.longBreak * 60 };
+let audioCtx = null;
+function playBeep() { try { if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)(); const osc = audioCtx.createOscillator(); const gain = audioCtx.createGain(); osc.connect(gain); gain.connect(audioCtx.destination); osc.frequency.setValueAtTime(880, audioCtx.currentTime); osc.frequency.setValueAtTime(660, audioCtx.currentTime + 0.15); gain.gain.setValueAtTime(0.3, audioCtx.currentTime); gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.4); osc.start(audioCtx.currentTime); osc.stop(audioCtx.currentTime + 0.4); const osc2 = audioCtx.createOscillator(); const gain2 = audioCtx.createGain(); osc2.connect(gain2); gain2.connect(audioCtx.destination); osc2.frequency.setValueAtTime(880, audioCtx.currentTime + 0.5); gain2.gain.setValueAtTime(0.3, audioCtx.currentTime + 0.5); gain2.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.9); osc2.start(audioCtx.currentTime + 0.5); osc2.stop(audioCtx.currentTime + 0.9); } catch {} }
+function formatTime(s) { const m = Math.floor(s / 60); const sec = s % 60; return `${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')}`; }
+function updateDisplay() { document.getElementById('timeDisplay').textContent = formatTime(state.remaining); document.getElementById('sessionTypeLabel').textContent = COLORS[state.type].label; const progress = 1 - (state.remaining / state.totalSeconds); const offset = CIRCUMFERENCE * progress; const circle = document.getElementById('progressCircle'); circle.style.strokeDashoffset = offset; circle.style.stroke = `var(--${state.type === 'focus' ? 'focus' : state.type === 'shortBreak' ? 'break' : 'long-break'})`; const phaseLabel = document.getElementById('phaseLabel'); if (state.isRunning && !state.isPaused) phaseLabel.textContent = '进行中...'; else if (state.isPaused) phaseLabel.textContent = '已暂停'; else if (state.remaining === state.totalSeconds) phaseLabel.textContent = '点击开始'; else phaseLabel.textContent = '已停止'; if (window.electronAPI && state.isRunning && !state.isPaused) window.electronAPI.setBadge({ text: formatTime(state.remaining) }); else if (window.electronAPI) window.electronAPI.setBadge({ text: '' }); }
+function updateMainButton() { const btn = document.getElementById('mainBtn'); if (state.isRunning && !state.isPaused) { btn.textContent = '⏸'; btn.classList.add('active'); btn.title = '暂停'; } else if (state.isPaused) { btn.textContent = '▶'; btn.classList.remove('active'); btn.title = '继续'; } else { btn.textContent = '▶'; btn.classList.remove('active'); btn.title = '开始'; } }
+function tick() { state.remaining--; updateDisplay(); if (state.remaining <= 0) completeTimer(); }
+function startTimer() { if (state.timerId) clearInterval(state.timerId); state.isRunning = true; state.isPaused = false; state.timerId = setInterval(tick, 1000); updateMainButton(); updateDisplay(); if (window.electronAPI) window.electronAPI.startTrayUpdate({ remaining: state.remaining, total: state.totalSeconds, sessionType: state.type }); }
+function pauseTimer() { state.isPaused = true; if (state.timerId) clearInterval(state.timerId); updateMainButton(); updateDisplay(); if (window.electronAPI) window.electronAPI.stopTrayUpdate(); }
+function stopTimer() { if (state.timerId) clearInterval(state.timerId); state.isRunning = false; state.isPaused = false; state.timerId = null; state.remaining = state.totalSeconds; updateMainButton(); updateDisplay(); if (window.electronAPI) window.electronAPI.stopTrayUpdate(); }
+function toggleTimer() { if (!state.isRunning) startTimer(); else if (state.isPaused) startTimer(); else pauseTimer(); }
+function resetTimer() { stopTimer(); }
+function completeTimer() { if (state.timerId) clearInterval(state.timerId); state.isRunning = false; state.isPaused = false; state.timerId = null; if (document.getElementById('soundEnabled').checked) playBeep(); const typeLabel = state.type === 'focus' ? '专注时间' : '休息时间'; if (window.electronAPI) window.electronAPI.showNotification({ title: '⏰ 时间到！', body: `${typeLabel}已结束` }); if (window.electronAPI) window.electronAPI.stopTrayUpdate(); if (state.type === 'focus') { state.completedSessions++; state.currentSessionCount++; document.getElementById('sessionCount').textContent = state.completedSessions; updateDots(); let nextType; if (state.currentSessionCount >= state.config.sessionsBeforeLong) { nextType = 'longBreak'; state.currentSessionCount = 0; } else nextType = 'shortBreak'; switchType(nextType, true); } else switchType('focus', true); updateDisplay(); updateMainButton(); if (state.config.autoStart) setTimeout(() => startTimer(), 500); }
+function skipSession() { state.remaining = 1; tick(); }
+function switchType(type, noAutoStart) { stopTimer(); state.type = type; state.totalSeconds = TYPE_TIME[type](); state.remaining = state.totalSeconds; document.querySelectorAll('.type-btn').forEach(b => b.classList.remove('active')); document.querySelector(`.type-btn[data-type="${type}"]`).classList.add('active'); const colors = COLORS[type]; document.getElementById('sessionTypeLabel').style.color = colors.main; document.getElementById('timeDisplay').style.color = colors.main; document.querySelector('.ctrl-btn.primary').style.borderColor = colors.main; document.querySelector('.ctrl-btn.primary.active').style.background = colors.main; document.querySelector('.ctrl-btn.primary.active').style.boxShadow = `0 0 30px ${colors.glow}`; document.getElementById('phaseLabel').textContent = '点击开始'; updateDisplay(); }
+function updateDots() { const total = state.config.sessionsBeforeLong; const container = document.getElementById('progressDots'); let html = ''; for (let i = 0; i < total; i++) { const cls = i < state.currentSessionCount ? 'dot done' : i === state.currentSessionCount ? 'dot current' : 'dot'; html += `<div class="${cls}"></div>`; } container.innerHTML = html; }
+function toggleSettings() { const panel = document.getElementById('settingsPanel'); panel.classList.toggle('show'); if (panel.classList.contains('show')) { document.getElementById('sFocus').value = state.config.focusTime; document.getElementById('sShort').value = state.config.shortBreak; document.getElementById('sLong').value = state.config.longBreak; document.getElementById('sInterval').value = state.config.sessionsBeforeLong; document.getElementById('sAutoStart').checked = state.config.autoStart; } }
+async function saveSettings() { const focus = parseInt(document.getElementById('sFocus').value) || 25; const short = parseInt(document.getElementById('sShort').value) || 5; const long = parseInt(document.getElementById('sLong').value) || 15; const interval = parseInt(document.getElementById('sInterval').value) || 4; const autoStart = document.getElementById('sAutoStart').checked; state.config = { focusTime: focus, shortBreak: short, longBreak: long, sessionsBeforeLong: interval, autoStart }; state.totalSeconds = TYPE_TIME[state.type](); state.remaining = state.totalSeconds; if (window.electronAPI) window.electronAPI.setConfig(state.config); document.getElementById('settingsPanel').classList.remove('show'); updateDots(); updateDisplay(); }
+document.addEventListener('keydown', (e) => { if (e.target.tagName === 'INPUT') return; switch (e.key) { case ' ': e.preventDefault(); toggleTimer(); break; case 'r': case 'R': resetTimer(); break; case '1': switchType('focus'); break; case '2': switchType('shortBreak'); break; case '3': switchType('longBreak'); break; } });
+async function init() { if (window.electronAPI) { try { const config = await window.electronAPI.getConfig(); if (config) Object.assign(state.config, config); } catch {} } document.getElementById('sFocus').value = state.config.focusTime; document.getElementById('sShort').value = state.config.shortBreak; document.getElementById('sLong').value = state.config.longBreak; document.getElementById('sInterval').value = state.config.sessionsBeforeLong; document.getElementById('sAutoStart').checked = state.config.autoStart; state.totalSeconds = TYPE_TIME.focus(); state.remaining = state.totalSeconds; document.getElementById('sessionCount').textContent = '0'; updateDots(); updateDisplay(); switchType('focus'); }
+init();
+</script>
+</body>
+</html>
